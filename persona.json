@@ -1,0 +1,40 @@
+{
+    "User 1": {
+        "Habits": [
+            "Late sleeper",
+            "Likes punk music",
+            "Studies radiology"
+        ],
+        "Personal facts": [
+            "Student",
+            "Plays in a band"
+        ],
+        "Personality traits": [
+            "Secretive about band",
+            "Friendly"
+        ],
+        "Communication style": [
+            "Casual",
+            "Short messages"
+        ]
+    },
+    "User 2": {
+        "Habits": [
+            "Runs",
+            "Does Yoga",
+            "Works on classic cars"
+        ],
+        "Personal facts": [
+            "Owns a 1964 Impala",
+            "Likes punk music"
+        ],
+        "Personality traits": [
+            "Helpful",
+            "Enthusiastic"
+        ],
+        "Communication style": [
+            "Supportive",
+            "Friendly"
+        ]
+    }
+}
