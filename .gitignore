@@ -2,7 +2,4 @@ venv/
 .env
 __pycache__/
 *.pyc
-faiss_index.bin
-checkpoints.json
-metadata.pkl
 *.npy

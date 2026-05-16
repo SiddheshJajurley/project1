@@ -173,12 +173,12 @@ if prompt := st.chat_input("What kind of person is this user?"):
             answer_parts.append(f"**🎯 Detected Intent:** `{intent}`")
             if persona_summary:
                 answer_parts.append(f"\n{persona_summary}")
-            answer_parts.append(f"\n**Based on conversation history (chronological):**")
-            for i, summary in enumerate(result['summaries'], 1):
-                answer_parts.append(f"\n**Segment {i}:** {summary}")
+            answer_parts.append(f"\n{result['answer']}")
             
-            if result.get('contradictions'):
-                answer_parts.append(f"\n{result['answer']}")
+            if result.get('summaries'):
+                answer_parts.append(f"\n**Supporting Segments:**")
+                for i, summary in enumerate(result['summaries'], 1):
+                    answer_parts.append(f"- **Segment {i}:** {summary}")
             
             answer = "\n".join(answer_parts)
                 
