@@ -57,5 +57,6 @@ Conflicts primarily occur when a user modifies data across two offline devices s
    - If two offline devices independently summarize the same chunk of messages, the Cloud Backend uses Last-Write-Wins based on the `sync_timestamp`.
 
 3. **RAG-Level Conflict Resolution (Information Contradiction):**
-   - If retrieved information contradicts itself (e.g., "sister's name is Sarah" from Day 1 vs "sister's name is Emily" from Day 5), the system leverages a **Recency + Emotional Weight Ranking** algorithm.
-   - The LLM is strictly prompted to prioritize the most recent chronologically sorted checkpoint as the "Ground Truth" and explicitly flag the contradiction to the user (e.g., *"You previously mentioned Sarah, but your most recent context says Emily."*)
+   - If retrieved information contradicts itself (e.g., "sister's name is Sarah" from Day 1 vs "sister's name is Emily" from Day 5), the system leverages a **Hybrid Multi-Signal Ranking** algorithm.
+   - **Ranking Formula:** `Score = 0.35 × (Similarity) + 0.35 × (Keyword Overlap) + 0.15 × (Recency) + 0.15 × (Emotional Weight)`.
+   - The system is designed to prioritize the most recent chronologically sorted checkpoint as the "Ground Truth" while explicitly flagging contradictions (e.g., *"[CONFLICT] Potential contradiction between Day 1 and Day 5 regarding topics involving 'sister'."*). This ensures the user is aware of state drift while always receiving the most current information.
