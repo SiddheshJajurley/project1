@@ -1,0 +1,76 @@
+{
+    "User 1": {
+        "Habits": [
+            "reader",
+            "music lover",
+            "cook / foodie",
+            "pet owner",
+            "movie / TV"
+        ],
+        "Personal facts": [
+            "employed",
+            "student",
+            "has partner",
+            "has siblings"
+        ],
+        "Personality traits": [
+            "positive / optimistic",
+            "empathetic",
+            "curious",
+            "family-oriented"
+        ],
+        "Communication style": [
+            "conversational",
+            "very informal",
+            "enthusiastic"
+        ]
+    },
+    "User 2": {
+        "Habits": [
+            "music lover",
+            "reader",
+            "cook / foodie",
+            "pet owner",
+            "movie / TV"
+        ],
+        "Personal facts": [
+            "employed",
+            "student",
+            "has partner",
+            "has children"
+        ],
+        "Personality traits": [
+            "positive / optimistic",
+            "empathetic",
+            "family-oriented",
+            "curious"
+        ],
+        "Communication style": [
+            "conversational",
+            "very informal",
+            "enthusiastic"
+        ]
+    },
+    "Unknown": {
+        "Habits": [
+            "cook / foodie",
+            "outdoor / active",
+            "reader",
+            "gamer"
+        ],
+        "Personal facts": [
+            "employed"
+        ],
+        "Personality traits": [
+            "positive / optimistic",
+            "empathetic",
+            "family-oriented",
+            "curious"
+        ],
+        "Communication style": [
+            "conversational",
+            "formal",
+            "measured tone"
+        ]
+    }
+}

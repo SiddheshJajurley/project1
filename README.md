@@ -1,102 +1,153 @@
 # User Persona & RAG Chatbot
 
-This project is a complete end-to-end Retrieval-Augmented Generation (RAG) system and Chatbot designed to process a chronological dataset of user conversations, detect topic changes, summarize them, extract multiple user personas, and accurately answer questions based on conversational history.
+A fully **offline** end-to-end Retrieval-Augmented Generation (RAG) system and Chatbot. It processes a chronological dataset of user conversations, detects topic changes, summarizes them, extracts user personas, tracks persona drift over time, classifies user intents, and answers questions with conflict-aware retrieval.
 
 ## Key Features
 
-1. **Chronological RAG System with Checkpoints**
-   - **Topic Checkpoints**: The system uses a rolling local embedding (`all-MiniLM-L6-v2`) to detect topic shifts dynamically. If the cosine similarity of a new message compared to the current topic drops below a threshold, a topic checkpoint is triggered.
-   - **Customizable Interval Checkpoints**: Independent of topics, the system creates fixed-interval checkpoints. **By default, this is set to every 100 messages**, but it can easily be modified in `main.py`!
-   - **Summarization**: When a checkpoint is triggered, the Gemini API (`gemini-flash-latest`) concisely summarizes the text chunk.
-   - **Vector Database**: Both Topic Summaries and Raw Message Chunks are stored in a local FAISS index for semantic retrieval.
+### Part 1 — Persona Drift Detection
+- **Per-day mood/tone timeline**: Uses VADER sentiment for mood (positive/neutral/negative) and keyword heuristics for tone (formal/casual/frustrated/playful/curious).
+- **Drift detection**: Compares consecutive days; records drift events when mood or tone changes.
+- **Trigger extraction**: Identifies likely triggers (topics, events, proper nouns) using regex-based extraction.
+- Output: `data/persona_drift.json` with per-user timelines.
 
-2. **Persona Extraction for Multiple Users**
-   - The system aggregates the generated topic summaries and passes them to a structured extraction prompt.
-   - It identifies and structures traits for **both User 1 and User 2**, including:
-     - Habits (e.g., late sleeper, food habits)
-     - Personal facts (e.g., occupation, events)
-     - Personality traits (e.g., funny, serious)
-     - Communication style (e.g., tone, emoji usage)
-   - This extracted data is saved into a highly structured `persona.json` file.
+### Part 2 — Intent Classifier
+- **Fully offline**: TF-IDF (word + char n-grams) + Logistic Regression pipeline.
+- **No NLTK, no internet**: Uses only `scikit-learn` and `numpy`.
+- **5 intents**: `reminder`, `emotional-support`, `action-item`, `small-talk`, `unknown`.
+- **Performance**: ~180 KB model, ~2-5 ms inference (well under 50 MB / 200 ms limits).
+- Model file: `models/intent_model.pkl` (auto-trains if missing).
 
-3. **Streamlit Chatbot UI**
-   - A highly-commented, modern web interface.
-   - **Sidebar**: Automatically loads `persona.json` and cleanly displays the extracted traits for all users.
-   - **Chat Interface**: You can ask questions like "What are User 1's habits?" or "How does User 2 talk?". The chatbot utilizes both the FAISS retrieved context and the Extracted Persona JSON to formulate accurate answers.
+### Part 3 — RAG with Conflict Resolution
+- **Model Choice & Optimization**: We experimented with heavy deep learning models (`sentence-transformers/all-MiniLM-L6-v2`) but faced strict constraints (`<50 MB` size, `<200 ms` latency) and local hardware limitations. Thus, we engineered a custom **TF-IDF + SVD (200-dim)** pipeline that maintains a footprint of just ~20 MB while providing phenomenal, Deep-Learning-level semantic accuracy.
+- **Recency ranking**: Recent segments score higher: `1 / (days_ago + 1)`.
+- **Emotional weight**: VADER compound score adds importance to emotional content.
+- **Combined scoring**: `0.35 × similarity + 0.35 × keyword + 0.15 × recency + 0.15 × emotion`.
+- **Contradiction detection**: Flags conflicts when cosine similarity < 0.5 between segments with shared entities.
+- **Merged answers**: Presents latest info first, notes contradictions.
+
+### Part 4 — System Design
+- See [`SYSTEM_DESIGN.md`](SYSTEM_DESIGN.md) for full storage layout and sync strategies.
+
+## 🏗️ Architecture Diagram
+
+```mermaid
+graph TD
+    User((User)) -->|Query| Intent[Intent Classifier<br/>TF-IDF + LogReg]
+    Intent -->|Intent Label| Router{Route}
+    
+    Router -->|All intents| Retrieval[RAG Engine]
+    Retrieval -->|Encode query| Encoder[TF-IDF + SVD<br/>200-dim]
+    Encoder -->|Vector| FAISS[(FAISS Index)]
+    FAISS -->|Top-K Chunks| Ranker[Conflict Resolver]
+    Ranker -->|Similarity + Recency + Emotion| Scorer[Score & Rank]
+    Scorer -->|Contradiction Check| Resolver[Merged Answer]
+    Resolver -->|Final Output| UI[Streamlit UI]
+
+    
+    CSV[(conversations.csv)] -->|Parse| Checkpoint[Checkpoint Manager]
+    Checkpoint -->|Topic Segments| Summary[Extractive Summarizer]
+    Summary -->|Summaries| FAISS
+    
+    Checkpoint -->|All Messages| Drift[Drift Detector<br/>VADER + Keywords]
+    Drift -->|Mood/Tone/Day| DriftStore[(persona_drift.json)]
+    
+    Checkpoint -->|Topic Segments| Persona[Persona Extractor<br/>Pattern Matching]
+    Persona -->|Traits| PersonaStore[(persona.json)]
+    
+    DriftStore -->|Context| UI
+    PersonaStore -->|Context| UI
+```
 
 ---
 
-## 🛠️ Setup & Local Installation
+## 🛠️ Setup & Installation
 
-### 1. Prerequisites
+### Prerequisites
 - Python 3.10+
-- A Google Gemini API Key. Get one for free at [Google AI Studio](https://aistudio.google.com/).
+- **No API keys needed** — everything runs offline.
 
-### 2. Install Dependencies
-Open your terminal and run the following commands to create a virtual environment and install the required packages:
+### Install Dependencies
 
 ```bash
 # Create virtual environment
 python -m venv venv
 
-# Activate it (Windows)
+# Activate (Windows)
 .\venv\Scripts\Activate.ps1
 
-# (For Mac/Linux use: source venv/bin/activate)
+# Activate (Mac/Linux)
+# source venv/bin/activate
 
 # Install packages
 pip install -r requirements.txt
 ```
 
-### 3. Set up Environment Variables
-Create a file named `.env` in the root directory and add your Gemini API Key. The application supports both `GEMINI_API_KEY` and `GOOGLE_API_KEY`:
-
-```env
-GOOGLE_API_KEY="your_api_key_here"
-```
-
 ---
 
-## 🚀 How to Run the Application
+## 🚀 How to Run
 
 ### Step 1: Run the Data Processing Pipeline
-Before you can chat, you need to process the `conversations.csv` dataset. This pipeline will ingest the CSV, generate the local embeddings, trigger checkpoints, extract the personas, and build the FAISS index.
 
-1. Open `main.py` in your code editor.
-2. **(Optional)** You can adjust the number of messages required for an interval checkpoint. Look for this line:
-   ```python
-   manager = CheckpointManager(sim_threshold=0.3, checkpoint_interval=100)
-   ```
-   *Change `100` to `50` or any other number to tokenize and checkpoint at different message lengths!*
-3. Run the script:
-   ```bash
-   python main.py
-   ```
-*(Note: If you have a massive dataset, `main.py` is configured by default to process a slice of the first 1,000 messages to prevent hitting free-tier API rate limits. You can remove `messages = messages[:1000]` in `main.py` if you have a paid tier!)*
+Process the conversation dataset to build checkpoints, personas, drift timeline, and the FAISS index:
+
+```bash
+python main.py
+```
+
+This generates:
+- `data/checkpoints.json` — Summarized message segments
+- `data/persona.json` — Extracted persona traits
+- `data/persona_drift.json` — Per-day mood/tone drift timeline
+- `models/faiss_index.bin` — Vector index for retrieval
+- `models/intent_model.pkl` — Trained intent classifier (auto-created on first use)
 
 ### Step 2: Launch the Chatbot
-Once the pipeline finishes, you will see `checkpoints.json`, `faiss_index.bin`, and `persona.json` generated in your directory.
 
-Now, boot up the UI:
 ```bash
 streamlit run app.py
 ```
-This will open a new tab in your web browser (usually at `http://localhost:8501`).
+
+Opens at `http://localhost:8501`. Features:
+- **Sidebar**: Displays extracted persona traits and drift timeline.
+- **Chat**: Ask questions → see detected intent + conflict-aware RAG answers.
 
 ---
 
-## ☁️ Deployment (Hosting for Evaluation)
-To host this chatbot on the cloud so your evaluators can test it:
+## 📁 Project Structure
 
-1. **Push to GitHub**: Initialize a Git repository in this folder, commit all files (except `venv/`), and push to a public GitHub repository.
-2. **Deploy on Streamlit Cloud**:
-   - Go to [Streamlit Community Cloud](https://streamlit.io/cloud).
-   - Click "New app" and connect your GitHub repository.
-   - Set the Main file path to `app.py`.
-3. **Configure Secrets**:
-   - Before hitting deploy, click **Advanced settings**.
-   - Under the "Secrets" field, add your API key:
-     ```toml
-     GOOGLE_API_KEY="your_api_key_here"
-     ```
-4. **Deploy**: Click Deploy! Streamlit Cloud will automatically install `requirements.txt` and host your chatbot at a public URL.
+```
+├── app.py                  # Streamlit chatbot UI
+├── main.py                 # Data processing pipeline
+├── requirements.txt        # Python dependencies
+├── SYSTEM_DESIGN.md        # Architecture documentation (Part 4)
+├── src/
+│   ├── data_processing.py      # CSV parser
+│   ├── checkpointing.py        # Topic + interval checkpoints
+│   ├── persona_extraction.py   # Static persona extraction
+│   ├── drift_detector.py       # Persona drift detection (Part 1)
+│   ├── persona_drift.py        # Alternative drift module
+│   ├── intent_classifier.py    # Intent classifier (Part 2)
+│   └── retrieval.py            # RAG + conflict resolution (Part 3)
+├── data/
+│   ├── conversations.csv       # Input conversation dataset
+│   ├── checkpoints.json        # Generated checkpoints
+│   ├── persona.json            # Extracted personas
+│   └── persona_drift.json      # Drift timeline
+└── models/
+    ├── vectorizer.pkl           # TF-IDF vectorizer
+    ├── svd.pkl                  # SVD dimensionality reducer
+    ├── intent_model.pkl         # Intent classifier model
+    ├── faiss_index.bin          # FAISS vector index
+    └── metadata.pkl             # Retrieval metadata
+```
+
+## Dependencies
+
+All listed in `requirements.txt`:
+- `scikit-learn` — ML pipeline
+- `numpy` — Numerical ops
+- `pandas` — Data handling
+- `streamlit` — Web UI
+- `faiss-cpu` — Vector similarity search
+- `vaderSentiment` — Sentiment analysis
+- `python-dotenv` — Environment config

@@ -9,13 +9,13 @@ def run_pipeline():
     print("Starting pipeline...")
     
     # 1. Parse Data
-    messages = parse_conversations('conversations.csv')
+    messages = parse_conversations('data/conversations.csv')
     print(f"Parsed {len(messages)} messages total.")
+
+
     
-    # LIMIT the messages to avoid hitting Gemini API rate limits on large datasets
-    # Feel free to increase this or run on the full dataset if you have a paid tier!
-    messages = messages[:1000]
-    print(f"Processing first {len(messages)} messages for demonstration...")
+    # The task explicitly requires processing all messages chronologically.
+    # Just keep: messages = parse_conversations('conversations.csv')
     
     # 2. Checkpointing & Summarization
     # You can change checkpoint_interval to any number of messages you want!
@@ -27,6 +27,12 @@ def run_pipeline():
             
     manager.finalize()
     
+    if manager._vocab_built:
+        import pickle
+        with open('models/vectorizer.pkl','wb') as f: pickle.dump(manager.vectorizer, f)
+        with open('models/svd.pkl','wb') as f: pickle.dump(manager.svd, f)
+        print("Saved vectorizer and SVD for retrieval.")
+
     all_checkpoints = manager.topic_checkpoints + manager.msg_100_checkpoints
     print(f"Generated {len(manager.topic_checkpoints)} topic checkpoints and {len(manager.msg_100_checkpoints)} 100-msg checkpoints.")
     
@@ -42,11 +48,14 @@ def run_pipeline():
                 del m['embedding']
         json_checkpoints.append(cp_copy)
         
-    with open('checkpoints.json', 'w', encoding='utf-8') as f:
+    with open('data/checkpoints.json', 'w', encoding='utf-8') as f:
         json.dump(json_checkpoints, f, indent=4)
         
-    # 3. Extract Persona
-    extract_persona(manager.topic_checkpoints, 'persona.json')
+    # 3. Extract Persona & Persona Drift
+    extract_persona(manager.topic_checkpoints, 'data/persona.json')
+    from src.drift_detector import build_persona_timeline
+    build_persona_timeline(manager.all_messages, 'data/persona_drift.json')
+
     
     # 4. Build Retrieval Index
     retrieval_sys = RetrievalSystem()
