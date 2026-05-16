@@ -32,30 +32,37 @@ A fully **offline** end-to-end Retrieval-Augmented Generation (RAG) system and C
 
 ```mermaid
 graph TD
+    %% User Interaction Flow
     User((User)) -->|Query| Intent[Intent Classifier<br/>TF-IDF + LogReg]
     Intent -->|Intent Label| Router{Route}
     
-    Router -->|All intents| Retrieval[RAG Engine]
-    Retrieval -->|Encode query| Encoder[TF-IDF + SVD<br/>200-dim]
-    Encoder -->|Vector| FAISS[(FAISS Index)]
-    FAISS -->|Top-K Chunks| Ranker[Conflict Resolver]
-    Ranker -->|Similarity + Recency + Emotion| Scorer[Score & Rank]
-    Scorer -->|Contradiction Check| Resolver[Merged Answer]
-    Resolver -->|Final Output| UI[Streamlit UI]
-
+    subgraph "Part 3: Conflict-Aware RAG Engine"
+        Router -->|Query| Retrieval[Search Engine]
+        Retrieval -->|Clean & Expand| Processor[Text Preprocessor]
+        Processor -->|Vector| Encoder[TF-IDF + SVD<br/>200-dim]
+        Encoder -->|Vector| FAISS[(FAISS Index)]
+        FAISS -->|Top-K Chunks| Ranker[Hybrid Scorer]
+        Ranker -->|0.35 Sim + 0.35 Keyword + 0.15 Recency + 0.15 Emotion| Resolver[Conflict Resolver]
+        Resolver -->|Contradiction Flagging| FinalAnswer[Merged Answer]
+    end
     
-    CSV[(conversations.csv)] -->|Parse| Checkpoint[Checkpoint Manager]
-    Checkpoint -->|Topic Segments| Summary[Extractive Summarizer]
-    Summary -->|Summaries| FAISS
+    FinalAnswer -->|Final Response| UI[Streamlit UI]
     
-    Checkpoint -->|All Messages| Drift[Drift Detector<br/>VADER + Keywords]
-    Drift -->|Mood/Tone/Day| DriftStore[(persona_drift.json)]
+    %% Background Ingestion Flow
+    subgraph "Part 1 & 2: Persona & Topic Engine"
+        CSV[(conversations.csv)] -->|Stream| Checkpoint[Checkpoint Manager]
+        Checkpoint -->|Segmentation| Summary[Extractive Summarizer]
+        Summary -->|Topic Summaries| FAISS
+        
+        Checkpoint -->|Time Series| Drift[Drift Detector]
+        Drift -->|Mood & Tone| DriftStore[(persona_drift.json)]
+        
+        Checkpoint -->|Conversation Context| Persona[Persona Extractor]
+        Persona -->|Traits & Habits| PersonaStore[(persona.json)]
+    end
     
-    Checkpoint -->|Topic Segments| Persona[Persona Extractor<br/>Pattern Matching]
-    Persona -->|Traits| PersonaStore[(persona.json)]
-    
-    DriftStore -->|Context| UI
-    PersonaStore -->|Context| UI
+    DriftStore -->|Timeline Context| UI
+    PersonaStore -->|User Traits| UI
 ```
 
 ---
